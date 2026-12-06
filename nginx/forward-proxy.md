@@ -38,60 +38,78 @@ curl -vk -H 'Host: dantri.com.vn' https://localhost:8889
 Install ngx_http_proxy_connect_module   
 https://github.com/chobits/ngx_http_proxy_connect_module
 ```console
-yum install perl gcc patch wget -y
-
-wget https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.45/pcre2-10.45.tar.gz
-tar -zxf pcre2-10.45.tar.gz
-
-
-wget https://zlib.net/fossils/zlib-1.3.1.tar.gz
-tar -zxf zlib-1.3.1.tar.gz
-
-wget http://www.openssl.org/source/openssl-1.1.1w.tar.gz
-tar -zxf openssl-1.1.1w.tar.gz
-#or https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz
-
-
-wget https://nginx.org/download/nginx-1.27.4.tar.gz
-tar -zxf nginx-1.27.4.tar.gz
-
-#Other module if NEED
-wget https://github.com/chobits/ngx_http_proxy_connect_module/archive/refs/tags/v0.0.7.tar.gz
-tar -xvzf v0.0.7.tar.gz
-```
-Compile Nginx with ngx_http_proxy_connect_module-0.0.7
-```console
-cd nginx-1.27.4
-patch -p1 < ../ngx_http_proxy_connect_module-0.0.7/patch/proxy_connect_rewrite_102101.patch
-./configure --prefix=/etc/nginx --with-pcre=../pcre2-10.45 --with-zlib=../zlib-1.3.1 --with-http_ssl_module --with-stream --add-dynamic-module=../ngx_http_proxy_connect_module-0.0.7 --with-openssl=../openssl-1.1.1w  --with-http_realip_module --with-http_stub_status_module --with-stream --with-stream_realip_module --with-stream_ssl_module --with-stream_ssl_preread_module
-
-make
-make install
-```
-Setting proxy_connect
-```console
 worker_processes  auto;
-load_module /etc/nginx/modules/ngx_http_proxy_connect_module.so;
-.....
-server {
-    listen                         3128;
 
-    # dns resolver used by forward proxying
-    resolver                       8.8.8.8;
+events {
+    worker_connections  1024;
+}
 
-    # forward proxy for CONNECT requests
-    proxy_connect;
-    proxy_connect_allow            443 8080;
-    proxy_connect_connect_timeout  10s;
-    proxy_connect_data_timeout     10s;
+http {
+    include       mime.types;
+    default_type  application/octet-stream;
 
-    # defined by yourself for non-CONNECT requests
-    # Example: reverse proxy for non-CONNECT requests
-    location / {
-        proxy_pass http://$host;
-        proxy_set_header Host $host;
+    # 1. Chỉ cho phép tunnel tới port 443 (HTTPS) và 80 (HTTP)
+    map $request_port $allow_port {
+        default 0;
+        443     1;
+        80      1;
+    }
+
+    # 2. Kiểm soát tên miền đích (để 1 nếu muốn cho phép tất cả tên miền)
+    map $host $allow_host {
+        hostnames;
+        default       1;
+        # Ví dụ chặn 1 tên miền cụ thể:
+        # blocked.com 0;
+    }
+
+    log_format proxy '$remote_addr - [$time_local] "$request" '
+                     '$status $body_bytes_sent "$host:$request_port"';
+    log_format tunnel_debug '$time_iso8601 | '
+                            'client=$remote_addr:$remote_port | '
+                            'method=$request_method | '
+                            'target=$host:$request_port | '
+                            'request="$request" | '
+                            'status=$status | '
+                            'upstream_addr=$upstream_addr | '
+                            'upstream_status=$upstream_status | '
+                            'connect_time=${upstream_connect_time}s | '
+                            'total_time=${request_time}s | '
+                            'sent=$bytes_sent | '
+                            'recv=$request_length | '
+                            'ua="$http_user_agent"';
+    access_log  /etc/nginx/logs/access.log tunnel_debug;
+    error_log   /etc/nginx/logs/error.log warn;
+
+    server {
+        listen 3128;
+
+        # Bắt buộc phải có DNS resolver
+        resolver 8.8.8.8 1.1.1.1 valid=300s ipv6=off;
+        resolver_timeout 5s;
+
+        # Chặn các port hoặc tên miền không hợp lệ
+        if ($allow_port != 1) {
+            return 403;
+        }
+        if ($allow_host != 1) {
+            return 403;
+        }
+
+        # Tùy chọn: Giới hạn dải IP nội bộ được dùng proxy
+        # allow 10.0.0.0/8;
+        # allow 192.168.0.0/16;
+        # deny all;
+
+        # Kích hoạt HTTP CONNECT tunnel
+        tunnel_pass;
+        tunnel_connect_timeout  10s;
+        tunnel_read_timeout     60s;
+        tunnel_send_timeout     60s;
+        tunnel_buffer_size      16k;
     }
 }
+
 ```
 How to test it?
 ```console
