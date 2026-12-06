@@ -1,6 +1,7 @@
 Install package require:  
 ```console
-yum install perl gcc patch -y
+yum install perl gcc make -y
+apt-get install gcc make -y
 
 #Download: https://github.com/PCRE2Project/pcre2/releases
 wget https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.gz
@@ -13,6 +14,7 @@ tar -zxf zlib-1.4.tar.gz
 #Download OpenSSL method1: https://github.com/openssl/openssl/releases
 #Download OpenSSL method2: https://openssl-library.org/source/
 wget https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+tar -xvzf openssl-3.5.10.tar.gz
 #wget http://www.openssl.org/source/openssl-1.1.1w.tar.gz tar -zxf openssl-1.1.1w.tar.gz
 #or https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz
 
