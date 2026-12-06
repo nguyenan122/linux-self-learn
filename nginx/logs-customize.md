@@ -57,6 +57,7 @@ log_format tuan_pod escape-none '$remote_addr $remote_user [$time_local] '
 '- $upstream_addr $upstream_response_length $upstream_response_time $upstream_status '
 '"$http_x_real_ip $http_x_forwarded_for"';
 
+# Log format debug for ngx_http_tunnel_module:
     log_format tunnel_debug '$time_iso8601 | '
                             'client=$remote_addr:$remote_port | '
                             'method=$request_method | '
