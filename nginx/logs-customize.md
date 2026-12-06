@@ -41,21 +41,35 @@ KQ:
 
 ## Mẫu log 3: Log tiết URL và Body
 ```console
-log_format good_log1  escape=none '$remote_addr - $remote_user [$time_iso8601] "$request" '
+# Log format for reverse_proxy:
+log_format tuan_reverse_proxy escape=none '$http_x_real_ip $http_x_forwarded_for $remote_addr $remote_user [$time_local] '
+'"$request_method $scheme://$host$request_uri $server_protocol" '
 '$status $body_bytes_sent "$http_referer" "$http_user_agent" '
-'$request_time $upstream_response_time "http_x_forwarded_for: $http_x_forwarded_for" '
-'Request_body: [$request_body]';
+'$request_length $request_time $sent_http_content_type '
+$upstream_addr $upstream_response_length $upstream_response_time $upstream_status '
+'request_body: [$request_body]';
 
-
-
-log_format good_log2 escape=none '$remote_addr - $remote_user [$time_iso8601] '
-'"$request_method $scheme://$host:$server_port$request_uri $server_protocol" '
+# Log format for container:
+log_format tuan_pod escape-none '$remote_addr $remote_user [$time_local] '
+'"$request_method $scheme://$host$request_uri $server_protocol" '
 '$status $body_bytes_sent "$http_referer" "$http_user_agent" '
-'$request_time $upstream_response_time "http_x_forwarded_for: $http_x_forwarded_for" '
-'Request_body: [$request_body]';
+'$request_length $request_time $sent_http_content_type '
+'- $upstream_addr $upstream_response_length $upstream_response_time $upstream_status '
+'"$http_x_real_ip $http_x_forwarded_for"';
 
-    access_log  logs/access.log   good_log1
-    access_log  logs/access2.log  good_log2;
+    log_format tunnel_debug '$time_iso8601 | '
+                            'client=$remote_addr:$remote_port | '
+                            'method=$request_method | '
+                            'target=$host:$request_port | '
+                            'request="$request" | '
+                            'status=$status | '
+                            'upstream_addr=$upstream_addr | '
+                            'upstream_status=$upstream_status | '
+                            'connect_time=${upstream_connect_time}s | '
+                            'total_time=${request_time}s | '
+                            'sent=$bytes_sent | '
+                            'recv=$request_length | '
+                            'ua="$http_user_agent"';
 ```
 với good_log1 ta có:
 ```console
