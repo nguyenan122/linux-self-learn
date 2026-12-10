@@ -1,6 +1,128 @@
 
+### 1. Forward-Proxy (support both HTTP/HTTPS)
+```console
+user nginx;
+worker_processes auto;
 
-### 1. Reverse proxy dynamic
+# Nâng giới hạn file descriptor cho mỗi worker process
+worker_rlimit_nofile 65535;
+
+error_log /var/log/nginx/error.log warn;
+pid /var/run/nginx.pid;
+
+events {
+    # Số kết nối tối đa mỗi worker (nên <= worker_rlimit_nofile / 2)
+    worker_connections 16384;
+    use epoll;
+    multi_accept on;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+
+    # Giảm thông tin thừa trong header
+    server_tokens off;
+
+    include /etc/nginx/conf.d/*.conf;
+}
+```
+
+```console
+# Định dạng log JSON đầy đủ mọi thông số của phiên Tunnel
+log_format tunnel_full_json escape=json
+    '{'
+        '"timestamp":"$time_iso8601",'
+        '"msec":"$msec",'
+        '"request_id":"$request_id",'
+        '"connection":"$connection",'
+        '"client_ip":"$remote_addr",'
+        '"client_port":"$remote_port",'
+        '"client_user":"$remote_user",'
+        '"proxy_ip":"$server_addr",'
+        '"proxy_port":"$server_port",'
+        '"protocol":"$server_protocol",'
+        '"method":"$request_method",'
+        '"request":"$request",'
+        '"target_host":"$host",'
+        '"target_port":"$request_port",'
+        '"upstream_addr":"$upstream_addr",'
+        '"upstream_status":"$upstream_status",'
+        '"status":"$status",'
+        '"completion":"$request_completion",'
+        '"client_bytes_in":"$request_length",'
+        '"client_bytes_out":"$bytes_sent",'
+        '"upstream_bytes_out":"$upstream_bytes_sent",'
+        '"upstream_bytes_in":"$upstream_bytes_received",'
+        '"upstream_connect_time":"$upstream_connect_time",'
+        '"upstream_session_time":"$upstream_response_time",'
+        '"total_session_time":"$request_time",'
+        '"tcp_rtt_us":"$tcpinfo_rtt",'
+        '"tcp_rttvar_us":"$tcpinfo_rttvar"'
+    '}';
+
+# 1. Whitelist các cổng đích được phép tunnel
+map $request_port $allow_port {
+    default 0;
+    443     1;
+    22      1;
+}
+
+# 2. Whitelist các tên miền đích được phép kết nối
+map $host $allow_host {
+    hostnames;
+    default       0;
+    example.com   1;
+    *.example.com 1;
+    github.com    1;
+    *.github.com  1;
+}
+
+# 3. Whitelist IP của client được phép dùng proxy
+geo $allow_client {
+    default         0;
+    127.0.0.1       1;
+    10.0.0.0/8      1;
+    192.168.1.0/24  1;
+}
+
+server {
+    # reuseport giúp chia đều kết nối mới trực tiếp ở tầng kernel cho các worker
+    listen 3128 reuseport;
+
+    # Tắt TCP Nagle (tcp_nodelay) giảm độ trễ cho các gói tin nhỏ (SSH, API, TLS handshake)
+    tcp_nodelay on;
+
+    # Ghi log chi tiết bằng format JSON mới tạo (dùng buffer 32k để tối ưu I/O)
+    access_log /var/log/nginx/tunnel_access.log tunnel_full_json buffer=32k flush=5s;
+
+    resolver 1.1.1.1 8.8.8.8 valid=300s ipv6=off;
+    resolver_timeout 5s;
+
+    if ($request_method != CONNECT) {
+        return 405 '{"code": "ERROR", "message": "Wrong method, this api support CONNECT method only"}';
+    }
+
+    if ($allow_client != 1)        { return 403; }
+    if ($allow_port != 1)          { return 403; }
+    if ($allow_host != 1)          { return 403; }
+
+    tunnel_pass;
+
+    tunnel_buffer_size      128k;
+    tunnel_connect_timeout  10s;
+    tunnel_read_timeout     300s;
+    tunnel_send_timeout     300s;
+    tunnel_socket_keepalive on;
+}
+```
+
+How to test:
+```
+curl -v -x http://127.0.0.1:3128 https://github.com -I
+```
+
+### 2. Reverse proxy dynamic domain (Other method.. GET/POST...)
 ```console
 server {
     listen       8888;
@@ -34,87 +156,7 @@ curl -vk -H 'Host: dantri.com.vn' https://localhost:8889
  > return web content
 ```
 
-### 2. Forward-Proxy in HTTPS 
-Install ngx_http_proxy_connect_module   
-https://github.com/chobits/ngx_http_proxy_connect_module
-```console
-worker_processes  auto;
 
-events {
-    worker_connections  1024;
-}
-
-http {
-    include       mime.types;
-    default_type  application/octet-stream;
-
-    # 1. Chỉ cho phép tunnel tới port 443 (HTTPS) và 80 (HTTP)
-    map $request_port $allow_port {
-        default 0;
-        443     1;
-        80      1;
-    }
-
-    # 2. Kiểm soát tên miền đích (để 1 nếu muốn cho phép tất cả tên miền)
-    map $host $allow_host {
-        hostnames;
-        default       1;
-        # Ví dụ chặn 1 tên miền cụ thể:
-        # blocked.com 0;
-    }
-
-    log_format proxy '$remote_addr - [$time_local] "$request" '
-                     '$status $body_bytes_sent "$host:$request_port"';
-    log_format tunnel_debug '$time_iso8601 | '
-                            'client=$remote_addr:$remote_port | '
-                            'method=$request_method | '
-                            'target=$host:$request_port | '
-                            'request="$request" | '
-                            'status=$status | '
-                            'upstream_addr=$upstream_addr | '
-                            'upstream_status=$upstream_status | '
-                            'connect_time=${upstream_connect_time}s | '
-                            'total_time=${request_time}s | '
-                            'sent=$bytes_sent | '
-                            'recv=$request_length | '
-                            'ua="$http_user_agent"';
-    access_log  /etc/nginx/logs/access.log tunnel_debug;
-    error_log   /etc/nginx/logs/error.log warn;
-
-    server {
-        listen 3128;
-
-        # Bắt buộc phải có DNS resolver
-        resolver 8.8.8.8 1.1.1.1 valid=300s ipv6=off;
-        resolver_timeout 5s;
-
-        # Chặn các port hoặc tên miền không hợp lệ
-        if ($allow_port != 1) {
-            return 403;
-        }
-        if ($allow_host != 1) {
-            return 403;
-        }
-
-        # Tùy chọn: Giới hạn dải IP nội bộ được dùng proxy
-        # allow 10.0.0.0/8;
-        # allow 192.168.0.0/16;
-        # deny all;
-
-        # Kích hoạt HTTP CONNECT tunnel
-        tunnel_pass;
-        tunnel_connect_timeout  10s;
-        tunnel_read_timeout     60s;
-        tunnel_send_timeout     60s;
-        tunnel_buffer_size      16k;
-    }
-}
-
-```
-How to test it?
-```console
-curl https://dantri.com.vn/ -v -x 127.0.0.1:3128
-```
 
 ### 3. Forward-Proxy as stream tcp
 https://www.alibabacloud.com/blog/how-to-use-nginx-as-an-https-forward-proxy-server_595799
