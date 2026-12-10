@@ -1,5 +1,5 @@
 
-### 1. Forward-Proxy (support both HTTP/HTTPS)
+### 1. Forward-Proxy (modules ngx_http_tunnel_module ) (support both HTTP/HTTPS)
 ```console
 user nginx;
 worker_processes auto;
