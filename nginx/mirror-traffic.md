@@ -2,47 +2,89 @@
 # 1.  Ví dụ cơ bản
 
 ```mermaid
-block-beta
-    columns 3
+%%{init: {'theme': 'base', 'themeVariables': { 'fontFamily': 'Inter, Segoe UI, sans-serif', 'fontSize': '14px'}}}%%
+flowchart LR
+    Client(["🌐 Client / Người dùng"])
 
-    Client(["Client / Người dùng"]):1
-    space:2
+    subgraph NginxHost ["🖥️ Máy chủ Nginx"]
+        direction TB
+        Port80["<b>Port 80 (Server chính)</b><br/>Nhận Request & Kích hoạt Mirror"]
+        Port8088["<b>Port 8088 (127.0.0.1)</b><br/>Hứng bản sao & Xử lý nội bộ"]
 
-    block:NginxServer["Máy chủ Nginx"]:2
-        columns 1
-        Port80["Port 80 (Server chính)\nNhận Request & Kích hoạt Mirror"]
-        Port8088["Port 8088 (127.0.0.1)\nHứng bản sao & Xử lý nội bộ"]
-        Port80 -- "Nhân bản (/mirror)" --> Port8088
+        Port80 -.->|"Nhân bản (/mirror)"| Port8088
     end
 
-    Backend["Backend Server\n192.168.88.100:8080"]:1
+    Backend[("🗄️ Backend Server<br/>192.168.88.100:8080")]
 
-    Client -- "1. HTTP Request" --> Port80
-    Port80 -- "2. Proxy chính" --> Backend
+    Client ==>|"1. HTTP Request"| Port80
+    Port80 ==>|"2. Proxy chính"| Backend
 
-    style Client fill:#f8f9fa,stroke:#333,color:#000
-    style Port80 fill:#009639,stroke:#006622,color:#fff
-    style Port8088 fill:#5bc0de,stroke:#31b0d5,color:#000
-    style Backend fill:#2b5b84,stroke:#1d3f5e,color:#fff
+    %% Bảng màu hiện đại
+    style Client fill:#f8fafc,stroke:#64748b,stroke-width:2px,color:#0f172a
+    style NginxHost fill:#f0fdf4,stroke:#16a34a,stroke-width:2px,stroke-dasharray: 4 4,color:#14532d
+    style Port80 fill:#16a34a,stroke:#15803d,stroke-width:2px,color:#ffffff
+    style Port8088 fill:#0284c7,stroke:#0369a1,stroke-width:2px,color:#ffffff
+    style Backend fill:#1e293b,stroke:#0f172a,stroke-width:2px,color:#f8fafc
 ```
 
 
 ```console
+# 1. Server chính (Port 80): Nhận Request & Kích hoạt Mirror
 server {
     listen 80;
     server_name _;
 
     location / {
-      mirror /mirror;
-      mirror_request_body on;
-      proxy_pass http://192.168.88.100:8080;
+        # Kích hoạt nhân bản cả Header và Body sang location nội bộ /mirror
+        mirror /mirror;
+        mirror_request_body on;
+
+        # Luồng 2: Proxy chính tới Backend Server
+        proxy_pass http://192.168.88.100:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # Location nội bộ xử lý nhánh nhân bản (/mirror)
     location = /mirror {
-      internal;
-      proxy_pass http://192.168.88.100:8080$request_uri;
+        internal;
+
+        # Đẩy bản sao sang Port 8088 (127.0.0.1) trên cùng máy chủ Nginx
+        proxy_pass http://127.0.0.1:8088$request_uri;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+
+        # Giữ nguyên thông tin gốc của Client để cổng 8088 ghi log/phân tích
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Original-URI $request_uri;
+
+        # Timeout ngắn để đảm bảo nhánh mirror không bao giờ làm chậm luồng chính
+        proxy_connect_timeout 200ms;
+        proxy_read_timeout    500ms;
+        proxy_send_timeout    500ms;
+        proxy_ignore_client_abort on;
     }
 }
+
+# 2. Server nội bộ (Port 8088): Hứng bản sao & Xử lý nội bộ
+server {
+    listen 127.0.0.1:8088;
+    server_name _;
+
+    # Ghi nhận riêng toàn bộ lưu lượng được nhân bản
+    access_log /var/log/nginx/mirror_access.log;
+
+    location / {
+        # Trả về 200 OK để kết thúc nhánh mirror (hoặc proxy tiếp sang WAF/tool kiểm thử tại đây)
+        return 200 "MIRROR_OK\n";
+    }
+}
+
 ```
 
 > internal: chỉ cho phép nội bộ nginx gọi. Không cho người dùng ngoài gọi vào và trả về 404.
