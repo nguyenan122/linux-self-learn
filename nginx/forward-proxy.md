@@ -1,5 +1,18 @@
 
 ### 1. Forward-Proxy (modules ngx_http_tunnel_module ) (support both HTTP/HTTPS)
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'fontFamily': 'Inter, Segoe UI, sans-serif', 'fontSize': '14px'}}}%%
+flowchart LR
+    Client(["🌐 Client<br/>(curl -x :3128)"]) ==>|"1. CONNECT + ACL Check"| Nginx["🖥️ Nginx Tunnel (Port 3128)<br/><b>tunnel_pass</b> + DNS Resolver"]
+    Nginx <==>|"2. TCP / TLS Tunnel"| Target[("🎯 Target Server<br/>(github.com:443)")]
+
+    style Client fill:#f8fafc,stroke:#64748b,stroke-width:2px,color:#0f172a
+    style Nginx fill:#16a34a,stroke:#15803d,stroke-width:2px,color:#ffffff
+    style Target fill:#1e293b,stroke:#0f172a,stroke-width:2px,color:#f8fafc
+
+```
+
 ```console
 user nginx;
 worker_processes auto;
@@ -123,6 +136,19 @@ curl -v -x http://127.0.0.1:3128 https://github.com -I
 ```
 
 ### 2. Reverse proxy dynamic domain (Other method.. GET/POST...)
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'fontFamily': 'Inter, Segoe UI, sans-serif', 'fontSize': '14px'}}}%%
+flowchart LR
+    Client(["🌐 Client<br/>(curl -x :3128)"]) ==>|"1. CONNECT + ACL Check"| Nginx["🖥️ Nginx Tunnel (Port 3128)<br/><b>tunnel_pass</b> + DNS Resolver"]
+    Nginx <==>|"2. TCP / TLS Tunnel"| Target[("🎯 Target Server<br/>(github.com:443)")]
+
+    style Client fill:#f8fafc,stroke:#64748b,stroke-width:2px,color:#0f172a
+    style Nginx fill:#16a34a,stroke:#15803d,stroke-width:2px,color:#ffffff
+    style Target fill:#1e293b,stroke:#0f172a,stroke-width:2px,color:#f8fafc
+
+```
+
 ```console
 server {
     listen       8888;
@@ -160,6 +186,33 @@ curl -vk -H 'Host: dantri.com.vn' https://localhost:8889
 
 ### 3. Forward-Proxy as stream tcp
 https://www.alibabacloud.com/blog/how-to-use-nginx-as-an-https-forward-proxy-server_595799
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'fontFamily': 'Inter, Segoe UI, sans-serif', 'fontSize': '14px'}}}%%
+flowchart LR
+    Client(["🌐 Client<br/>(--resolve domain:3129:127.0.0.1)"])
+
+    subgraph NginxStream ["🖥️ Nginx Stream TCP (Port 3129)"]
+        direction TB
+        SslPreread["<b>ssl_preread on</b><br/>Đọc SNI từ gói TLS ClientHello<br/>(Không giải mã nội dung)"]
+        StreamPass["<b>proxy_pass</b><br/>DNS 8.8.8.8 phân giải<br/>$ssl_preread_server_name:$server_port"]
+
+        SslPreread --> StreamPass
+    end
+
+    Target[("🎯 Target HTTPS Server<br/>(dantri.com.vn:3129)")]
+
+    Client ==>|"TLS TCP Stream (SNI)"| SslPreread
+    StreamPass <==>|"Passthrough TCP nguyên bản"| Target
+
+    style Client fill:#f8fafc,stroke:#64748b,stroke-width:2px,color:#0f172a
+    style NginxStream fill:#faf5ff,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4,color:#4c1d95
+    style SslPreread fill:#7c3aed,stroke:#6d28d9,color:#ffffff
+    style StreamPass fill:#6d28d9,stroke:#5b21b6,color:#ffffff
+    style Target fill:#1e293b,stroke:#0f172a,stroke-width:2px,color:#f8fafc
+
+```
+
 
 ```console
 stream {
