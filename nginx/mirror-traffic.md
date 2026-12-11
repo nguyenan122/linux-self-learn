@@ -1,6 +1,32 @@
 
 # 1.  Ví dụ cơ bản
 
+
+block-beta
+    columns 3
+
+    Client(["Client / Người dùng"]):1
+    space:2
+
+    block:NginxServer["Máy chủ Nginx"]:2
+        columns 1
+        Port80["Port 80 (Server chính)\nNhận Request & Kích hoạt Mirror"]
+        Port8088["Port 8088 (127.0.0.1)\nHứng bản sao & Xử lý nội bộ"]
+        Port80 -- "Nhân bản (/mirror)" --> Port8088
+    end
+
+    Backend["Backend Server\n192.168.88.100:8080"]:1
+
+    Client -- "1. HTTP Request" --> Port80
+    Port80 -- "2. Proxy chính" --> Backend
+
+    style Client fill:#f8f9fa,stroke:#333,color:#000
+    style Port80 fill:#009639,stroke:#006622,color:#fff
+    style Port8088 fill:#5bc0de,stroke:#31b0d5,color:#000
+    style Backend fill:#2b5b84,stroke:#1d3f5e,color:#fff
+
+
+
 ```console
 server {
     listen 80;
