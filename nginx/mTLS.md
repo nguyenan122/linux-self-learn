@@ -1,8 +1,34 @@
 # mTLS
 
-Mutual TLS (mTLS) ensures that both the client and server authenticate each other using certificates, significantly enhancing the security of communications.
 
-### 1.1 Generate the CA Certificate and Key
+Quy trình hoạt động (Bắt tay mTLS - mTLS Handshake)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Máy khách (Client)
+    participant Server as Máy chủ (Nginx Server)
+
+    Note over Client, Server: Giai đoạn 1: Khởi tạo & Xác thực Máy chủ
+    Client->>Server: 1. Client Hello (Yêu cầu kết nối HTTPS)
+    Server-->>Client: 2. Server Hello + server.crt + Certificate Request (Đòi chứng chỉ Client)
+    Note right of Client: 3. Kiểm tra server.crt<br/>bằng ca.crt
+
+    Note over Client, Server: Giai đoạn 2: Xác thực Máy khách
+    Client->>Server: 4. Gửi client.crt + Chữ ký số (tạo từ client.key)
+    Note left of Server: 5. Kiểm tra client.crt<br/>bằng ca.crt
+
+    alt Chứng chỉ Client hợp lệ (SUCCESS)
+        Server-->>Client: 6. Xác nhận thành công & Trao đổi khóa phiên (Session Key)
+        Note over Client, Server: Kênh truyền mã hóa hai chiều được thiết lập
+        Client->>Server: Gửi dữ liệu đã mã hóa (HTTP Request)
+        Server-->>Client: Trả về tài nguyên (200 OK)
+    else Chứng chỉ thiếu hoặc không hợp lệ
+        Server-->>Client: Ngắt kết nối hoặc trả về lỗi 403 Forbidden
+    end
+```
+
+### 1.1 Generate the CA Certificate
 ```console
 openssl genpkey -algorithm RSA -out /etc/nginx/cert/ca.key
 openssl req -days 3650 -new -x509 -key /etc/nginx/cert/ca.key -out /etc/nginx/cert/ca.crt -subj "/OU=CA-OrgUnit/CN=CA-MASTER"
@@ -10,7 +36,7 @@ openssl x509 -text -noout -in /etc/nginx/cert/ca.crt
 ```
 
 
-### 1.2 Generate the Server Certificate and Key
+### 1.2 Generate the Server Certificate
 ```console
 openssl genpkey -algorithm RSA -out /etc/nginx/cert/server.key
 openssl req -new -key /etc/nginx/cert/server.key -out /etc/nginx/cert/server.csr -subj "/OU=MyOrgUnit/CN=localhost"
@@ -18,7 +44,7 @@ openssl x509 -req -days 3650 -in /etc/nginx/cert/server.csr -CA /etc/nginx/cert/
 openssl x509 -text -noout -in /etc/nginx/cert/server.crt
 ```
 
-### 1.3 Generate the Client Certificate and Key
+### 1.3 Generate the Client Certificate
 ```console
 openssl genpkey -algorithm RSA -out /etc/nginx/cert/client.key
 openssl req -new -key /etc/nginx/cert/client.key -out /etc/nginx/cert/client.csr -subj "/OU=MyOrgUnit/CN=localhost"
