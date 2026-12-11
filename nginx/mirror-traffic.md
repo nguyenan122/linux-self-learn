@@ -1,7 +1,7 @@
 
 # 1.  Ví dụ cơ bản
 
-
+```mermaid
 block-beta
     columns 3
 
@@ -24,7 +24,7 @@ block-beta
     style Port80 fill:#009639,stroke:#006622,color:#fff
     style Port8088 fill:#5bc0de,stroke:#31b0d5,color:#000
     style Backend fill:#2b5b84,stroke:#1d3f5e,color:#fff
-
+```
 
 
 ```console
