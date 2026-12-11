@@ -1,4 +1,30 @@
 
+Standard for me
+
+```
+
+# Log format for reverse_proxy:
+log_format tuan_reverse_proxy escape=none '$http_x_real_ip $http_x_forwarded_for $remote_addr $remote_user [$time_local] '
+'"$request_method $scheme://$host:$server_port$request_uri $server_protocol" '
+'$status $body_bytes_sent "$http_referer" "$http_user_agent" '
+'$request_length $request_time $sent_http_content_type '
+$upstream_addr $upstream_response_length $upstream_response_time $upstream_status '
+'request_body: [$request_body]';
+
+# Log format for container:
+log_format tuan_pod escape-none '$remote_addr $remote_user [$time_local] '
+'"$request_method $scheme://$host:$server_port$request_uri $server_protocol" '
+'$status $body_bytes_sent "$http_referer" "$http_user_agent" '
+'$request_length $request_time $sent_http_content_type '
+'- $upstream_addr $upstream_response_length $upstream_response_time $upstream_status '
+'"$http_x_real_ip $http_x_forwarded_for"';
+```
+
+
+
+
+
+
 Tùy biến Nginx logs
 ---
 > Bài toàn đặt ra:   
